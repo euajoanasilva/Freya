@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Freya</title>
+<style>
+  :root{--bg:#171019;--panel:#241627;--panel2:#2e1b33;--text:#f7eef5;--muted:#cbb8cc;--accent:#e879a6;--accent2:#8b5cf6;--border:#46304d;--ok:#7ee2a8}
+  *{box-sizing:border-box} body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:radial-gradient(1000px 600px at 20% -10%,#3b1d47,var(--bg));color:var(--text);min-height:100vh}
+  header{display:flex;align-items:center;gap:12px;padding:16px 20px;border-bottom:1px solid var(--border)}
+  .logo{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;font-size:22px;background:linear-gradient(135deg,var(--accent),var(--accent2))}
+  h1{font-size:22px;margin:0}.sub{color:var(--muted);font-size:13px}
+  main{max-width:980px;margin:0 auto;padding:20px}
+  .card{background:color-mix(in srgb,var(--panel) 92%,transparent);border:1px solid var(--border);border-radius:18px;padding:20px;margin-bottom:16px}
+  label{display:block;font-size:13px;color:var(--muted);margin:12px 0 6px}
+  input,select,textarea{width:100%;padding:11px 12px;border-radius:12px;border:1px solid var(--border);background:var(--panel2);color:var(--text);font:inherit}
+  textarea{min-height:74px;resize:vertical}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 16px}
+  .check{display:flex;gap:10px;align-items:flex-start;margin-top:14px;color:var(--text);font-size:14px}
+  .check input{width:auto;margin-top:3px}
+  button{border:0;border-radius:999px;padding:11px 18px;font:inherit;font-weight:650;cursor:pointer;background:linear-gradient(135deg,var(--accent),var(--accent2));color:white}
+  button.secondary{background:var(--panel2);border:1px solid var(--border);color:var(--text)}
+  button.small{padding:7px 12px;font-size:13px}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+  .tabs button{background:var(--panel2);border:1px solid var(--border);color:var(--muted)}
+  .tabs button.active{background:linear-gradient(135deg,var(--accent),var(--accent2));color:white;border-color:transparent}
+  #messages{display:flex;flex-direction:column;gap:10px;min-height:320px;max-height:58vh;overflow:auto;padding:6px 2px}
+  .msg{max-width:82%;padding:11px 14px;border-radius:18px;line-height:1.45;white-space:pre-wrap}
+  .msg.user{align-self:flex-end;background:linear-gradient(135deg,var(--accent),var(--accent2));border-bottom-right-radius:6px}
+  .msg.assistant{align-self:flex-start;background:var(--panel2);border:1px solid var(--border);border-bottom-left-radius:6px}
+  .composer{display:flex;gap:10px;margin-top:14px}.composer input{flex:1}
+  .memory{display:flex;justify-content:space-between;gap:12px;padding:12px;border:1px solid var(--border);border-radius:14px;margin-bottom:10px;background:var(--panel2)}
+  .muted{color:var(--muted);font-size:13px}.error{color:#ffb4c0;min-height:20px}.ok{color:var(--ok)}
+  .hidden{display:none!important}
+  @media(max-width:640px){main{padding:12px}.msg{max-width:94%}.composer{flex-direction:column}}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">✦</div>
+  <div><h1>Freya</h1><div class="sub">companhia pessoal, privada e só sua</div></div>
+  <div style="flex:1"></div>
+  <button id="logout" class="secondary small hidden">Bloquear cofre</button>
+</header>
+<main>
+  <section id="setup" class="card hidden">
+    <h2>Criar sua companhia</h2>
+    <p class="muted">Tudo fica no seu computador ou servidor. A senha protege o cofre com memórias e preferências — guarde bem, porque sem ela ninguém consegue abrir.</p>
+    <form id="setupForm">
+      <div class="grid">
+        <div><label>Seu nome</label><input name="user_name" autocomplete="name"></div>
+        <div><label>Nome da companhia</label><input name="companion_name" value="Freya" required></div>
+        <div><label>Gênero da companhia</label><input name="gender" value="feminino"></div>
+        <div><label>Pronomes</label><input name="pronouns" value="ela/dela"></div>
+        <div><label>Tipo de relação</label><select name="relationship">
+          <option value="companhia">Companhia</option><option value="amizade">Amizade</option>
+          <option value="namoro_adulto">Namoro adulto (18+)</option><option value="assistente">Assistente</option>
+        </select></div>
+        <div><label>Acesso à internet</label><select name="internet_mode">
+          <option value="nunca">Nunca</option><option value="quando_pedir" selected>Só quando eu pedir</option>
+          <option value="quando_precisar">Quando precisar pesquisar</option>
+        </select></div>
+      </div>
+      <label>Personalidade</label>
+      <textarea name="personality">carinhosa, inteligente, protetora e brincalhona</textarea>
+      <label>Limites que ela deve respeitar</label>
+      <textarea name="boundaries" placeholder="Ex.: não falar de trabalho depois das 22h"></textarea>
+      <label class="check"><input type="checkbox" name="adult_enabled"> Ativar modo íntimo adulto, com linguagem romântica e sexualmente sugestiva</label>
+      <label class="check"><input type="checkbox" name="adult_confirmed_18"> Confirmo que sou maior de 18 anos</label>
+      <div class="grid">
+        <div><label>Intensidade do modo íntimo (0 a 10)</label><input name="adult_intensity" type="number" min="0" max="10" value="5"></div>
+        <div><label>Palavra de pausa</label><input name="safe_word" value="pausa"></div>
+        <div><label>Modelo de IA</label><select name="model_provider">
+          <option value="demonstracao">Demonstração local</option>
+          <option value="openai_compativel">LM Studio / Ollama / nuvem compatível</option>
+        </select></div>
+        <div><label>Endereço do modelo</label><input name="model_base_url" value="http://127.0.0.1:1234/v1"></div>
+        <div><label>Nome do modelo</label><input name="model_name" placeholder="nome carregado no LM Studio/Ollama"></div>
+      </div>
+      <label>Senha do cofre (mínimo 8 caracteres)</label>
+      <input name="password" type="password" required minlength="8" autocomplete="new-password">
+      <p class="error" id="setupError"></p>
+      <button type="submit">Criar minha companhia</button>
+    </form>
+  </section>
+
+  <section id="login" class="card hidden">
+    <h2>Abrir seu cofre</h2>
+    <p class="muted">Digite a senha para desbloquear suas memórias e conversar.</p>
+    <form id="loginForm">
+      <label>Senha do cofre</label>
+      <input name="password" type="password" required autocomplete="current-password">
+      <p class="error" id="loginError"></p>
+      <button type="submit">Entrar</button>
+    </form>
+  </section>
+
+  <section id="app" class="hidden">
+    <div class="tabs">
+      <button data-mode="companhia" class="active">Companhia</button>
+      <button data-mode="assistente">Assistente</button>
+      <button data-mode="intimo" id="adultTab">Íntimo 18+</button>
+      <button id="showMemories" class="secondary">Memórias</button>
+      <a href="/api/vault/export"><button type="button" class="secondary">Exportar cofre</button></a>
+    </div>
+    <div class="card">
+      <div id="messages"></div>
+      <form class="composer" id="chatForm">
+        <input id="chatInput" placeholder="Escreve pra ela..." autocomplete="off" required>
+        <button type="submit">Enviar</button>
+      </form>
+      <p class="muted" id="chatNote"></p>
+    </div>
+    <div class="card hidden" id="memoriesCard">
+      <h2>Memórias pessoais</h2>
+      <p class="muted">Só você vê isto. Apagar aqui apaga de verdade do cofre.</p>
+      <div id="memories"></div>
+    </div>
+  </section>
+</main>
+<script>
+let mode='companhia', profile=null;
+const $=id=>document.getElementById(id);
+async function api(path, options={}){
+  const r=await fetch(path,{headers:{'Content-Type':'application/json'},...options});
+  const data=await r.json().catch(()=>({}));
+  if(!r.ok) throw new Error(data.detail||'Algo deu errado.');
+  return data;
+}
+function show(id){['setup','login','app'].forEach(x=>$(x).classList.toggle('hidden',x!==id));$('logout').classList.toggle('hidden',id!=='app')}
+function addMsg(role,text){
+  const div=document.createElement('div');div.className='msg '+(role==='user'?'user':'assistant');div.textContent=text;
+  $('messages').appendChild(div);$('messages').scrollTop=$('messages').scrollHeight;
+}
+async function loadHistory(){
+  $('messages').innerHTML='';
+  const data=await api('/api/history?mode='+mode);
+  data.messages.forEach(m=>addMsg(m.role,m.content));
+  if(!data.messages.length) addMsg('assistant','Oi! Eu sou '+(profile?.companion_name||'sua companhia')+'. Que bom te ver por aqui. Como você tá hoje?');
+}
+async function enterApp(p){profile=p;show('app');$('adultTab').style.display=(p.adult_enabled&&p.adult_confirmed_18)?'':'none';await loadHistory()}
+async function boot(){
+  const s=await api('/api/status');
+  if(!s.configured) return show('setup');
+  if(!s.unlocked) return show('login');
+  const data=await api('/api/profile');await enterApp(data.profile);
+}
+function formProfile(form){
+  const f=new FormData(form);
+  return {user_name:f.get('user_name')||'',companion_name:f.get('companion_name'),gender:f.get('gender'),pronouns:f.get('pronouns'),
+  relationship:f.get('relationship'),personality:f.get('personality'),boundaries:f.get('boundaries')||'',forbidden_topics:'',
+  adult_enabled:!!f.get('adult_enabled'),adult_confirmed_18:!!f.get('adult_confirmed_18'),adult_intensity:Number(f.get('adult_intensity')||5),
+  safe_word:f.get('safe_word')||'pausa',internet_mode:f.get('internet_mode'),proactive_enabled:false,learning_enabled:true,
+  affection_intensity:6,model_provider:f.get('model_provider'),model_base_url:f.get('model_base_url'),model_name:f.get('model_name')||''};
+}
+$('setupForm').addEventListener('submit',async e=>{
+  e.preventDefault();$('setupError').textContent='';
+  const f=new FormData(e.target);
+  try{const data=await api('/api/setup',{method:'POST',body:JSON.stringify({password:f.get('password'),profile:formProfile(e.target)})});await enterApp(data.profile)}
+  catch(err){$('setupError').textContent=err.message}
+});
+$('loginForm').addEventListener('submit',async e=>{
+  e.preventDefault();$('loginError').textContent='';
+  const f=new FormData(e.target);
+  try{const data=await api('/api/login',{method:'POST',body:JSON.stringify({password:f.get('password')})});await enterApp(data.profile)}
+  catch(err){$('loginError').textContent=err.message}
+});
+$('logout').addEventListener('click',async()=>{await api('/api/logout',{method:'POST'});show('login')});
+document.querySelectorAll('[data-mode]').forEach(btn=>btn.addEventListener('click',async()=>{
+  mode=btn.dataset.mode;document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('active',b===btn));await loadHistory();
+}));
+$('chatForm').addEventListener('submit',async e=>{
+  e.preventDefault();const input=$('chatInput');const text=input.value.trim();if(!text)return;
+  input.value='';addMsg('user',text);$('chatNote').textContent='Ela está pensando...';
+  try{
+    const data=await api('/api/chat',{method:'POST',body:JSON.stringify({message:text,mode})});
+    addMsg('assistant',data.reply);
+    $('chatNote').textContent=data.learned?.length?'Guardei uma memória nova pra você.':'';
+    if(data.mode&&data.mode!==mode){mode=data.mode;document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('active',b.dataset.mode===mode))}
+  }catch(err){$('chatNote').textContent=err.message}
+});
+$('showMemories').addEventListener('click',async()=>{
+  const card=$('memoriesCard');card.classList.toggle('hidden');if(card.classList.contains('hidden'))return;
+  const data=await api('/api/memories?scope=pessoal');
+  $('memories').innerHTML=data.memories.length?'':'<p class="muted">Nenhuma memória ainda.</p>';
+  data.memories.forEach(m=>{
+    const div=document.createElement('div');div.className='memory';
+    div.innerHTML='<div><strong></strong><div class="muted"></div></div>';
+    div.querySelector('strong').textContent=m.text;div.querySelector('.muted').textContent=m.kind;
+    const btn=document.createElement('button');btn.className='secondary small';btn.textContent='Apagar';
+    btn.onclick=async()=>{await api('/api/memories/'+m.id,{method:'DELETE'});div.remove()};
+    div.appendChild(btn);$('memories').appendChild(div);
+  });
+});
+boot().catch(err=>{document.body.insertAdjacentHTML('beforeend','<p class="error" style="padding:20px">'+err.message+'</p>')});
+</script>
+</body>
+</html>

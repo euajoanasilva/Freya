@@ -60,7 +60,23 @@ O usuário escolhe na configuração:
 
 ## Status
 
-🚧 **Em planejamento.** Este repositório começa com o plano completo, a arquitetura, as regras de privacidade e o roteiro de construção. Ainda não há versão instalável.
+🚧 **Fase 1 construída:** Freya Core com cofre pessoal criptografado, configuração guiada, conversa no navegador, memória pessoal, modo íntimo adulto opcional (18+) e travas de segurança. Telegram, aplicativo Windows e pesquisa na internet entram nas próximas fases.
+
+## Como rodar a Fase 1
+
+Requer Python 3.11 ou mais novo.
+
+```bash
+python -m venv .venv
+# Windows: .venv\Scripts\activate
+# Linux/macOS: source .venv/bin/activate
+pip install -r requirements.txt
+python core/run.py
+```
+
+Depois abra `http://127.0.0.1:8765` no navegador, crie a senha do cofre e personalize sua companhia.
+
+Sem modelo configurado, ela responde em modo demonstração. Para conversas completas, carregue um modelo no LM Studio ou Ollama e escolha **LM Studio / Ollama / nuvem compatível** na configuração, informando endereço e nome do modelo. Chave de API de nuvem, se usar, vai na variável de ambiente `FREYA_MODEL_API_KEY` — nunca dentro do cofre.
 
 ## Documentação
 
@@ -68,3 +84,4 @@ O usuário escolhe na configuração:
 - [Arquitetura](docs/ARQUITETURA.md)
 - [Privacidade e memória](docs/PRIVACIDADE_E_MEMORIA.md)
 - [Roteiro de construção](docs/ROADMAP.md)
+- [Segurança e modo adulto](docs/SEGURANCA_E_MODO_ADULTO.md)
