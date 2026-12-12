@@ -13,10 +13,24 @@ from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import Cookie, FastAPI, File, Form, HTTPException, Response, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response as RawResponse
 from pydantic import BaseModel, Field
 
-from .brain import MODES, generate_reply
+from .assistant import (
+    add_reminder,
+    add_task,
+    assistant_state,
+    due_reminders,
+    execute_approved,
+    github_summary,
+    reject_approval,
+    request_approval,
+)
+from .brain import MODES
+from .service import AdultModeDisabled, process_chat
+from .shared_library import delete_library_item, search_library
+from .telegram_bot import TelegramBot, new_pairing_code, telegram_state
+from .voice import synthesize_speech, transcribe_audio
 from .memory import (
     add_memories,
     extract_memories,
@@ -34,7 +48,14 @@ STATIC_DIR = BASE_DIR / "static"
 DATA_DIR = Path(os.environ.get("FREYA_DATA_DIR", "data")).resolve()
 VAULT_PATH = DATA_DIR / "cofre.freya"
 
-app = FastAPI(title="Freya Core", version="0.1.0")
+
+def vault_path_for(username: str = "principal") -> Path:
+    clean = "".join(c for c in username.lower() if c.isalnum() or c in "-_")[:40]
+    if not clean or clean == "principal":
+        return VAULT_PATH
+    return DATA_DIR / "users" / f"{clean}.freya"
+
+app = FastAPI(title="Freya Core", version="1.0.0")
 _sessions: dict[str, Vault] = {}
 
 
@@ -61,15 +82,28 @@ class Profile(BaseModel):
     model_provider: Literal["demonstracao", "openai_compativel"] = "demonstracao"
     model_base_url: str = "http://127.0.0.1:1234/v1"
     model_name: str = ""
+    share_general_learning: bool = True
+    telegram_enabled: bool = False
+    proactive_start_hour: int = Field(default=8, ge=0, le=23)
+    proactive_end_hour: int = Field(default=22, ge=0, le=23)
+    voice_base_url: str = ""
+    stt_model: str = "whisper-1"
+    tts_model: str = "tts-1"
+    voice_name: str = "alloy"
+    avatar_emoji: str = "✦"
+    avatar_image: str = ""
+    theme: str = "roxo"
 
 
 class SetupRequest(BaseModel):
     password: str
     profile: Profile
+    username: str = "principal"
 
 
 class LoginRequest(BaseModel):
     password: str
+    username: str = "principal"
 
 
 class MemoryRequest(BaseModel):
@@ -78,6 +112,25 @@ class MemoryRequest(BaseModel):
     category: str = "fato"
     scope: Literal["pessoal", "intimo"] = "pessoal"
     importance: int = Field(default=7, ge=0, le=10)
+
+
+class ReminderRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=500)
+    due_at: str
+
+
+class TaskRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=500)
+
+
+class ApprovalRequest(BaseModel):
+    action: str
+    description: str
+    payload: dict[str, Any] = {}
+
+
+class SpeakRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=4000)
 
 
 class ChatRequest(BaseModel):
@@ -145,7 +198,9 @@ def index() -> FileResponse:
 def status(freya_session: str | None = Cookie(default=None)) -> dict[str, Any]:
     return {
         "app": "Freya",
-        "configured": Vault.exists(VAULT_PATH),
+        "configured": Vault.exists(VAULT_PATH)
+        or (DATA_DIR / "users").exists()
+        and any((DATA_DIR / "users").glob("*.freya")),
         "unlocked": bool(freya_session and freya_session in _sessions),
     }
 
@@ -154,7 +209,7 @@ def status(freya_session: str | None = Cookie(default=None)) -> dict[str, Any]:
 def setup(payload: SetupRequest, response: Response) -> dict[str, Any]:
     _validate_profile(payload.profile)
     try:
-        vault = Vault.create(VAULT_PATH, payload.password, _new_state(payload.profile))
+        vault = Vault.create(vault_path_for(payload.username), payload.password, _new_state(payload.profile))
     except VaultError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     _start_session(response, vault)
@@ -163,10 +218,11 @@ def setup(payload: SetupRequest, response: Response) -> dict[str, Any]:
 
 @app.post("/api/login")
 def login(payload: LoginRequest, response: Response) -> dict[str, Any]:
-    if not Vault.exists(VAULT_PATH):
+    path = vault_path_for(payload.username)
+    if not Vault.exists(path):
         raise HTTPException(status_code=404, detail="Nenhum cofre configurado ainda.")
     try:
-        vault = Vault.open(VAULT_PATH, payload.password)
+        vault = Vault.open(path, payload.password)
     except VaultError as exc:
         raise HTTPException(status_code=401, detail=str(exc)) from exc
     _start_session(response, vault)
@@ -346,9 +402,9 @@ def history(
 
 @app.get("/api/vault/export")
 def export_vault(freya_session: str | None = Cookie(default=None)) -> FileResponse:
-    _require_vault(freya_session)
+    vault = _require_vault(freya_session)
     return FileResponse(
-        VAULT_PATH,
+        vault.path,
         media_type="application/octet-stream",
         filename="cofre.freya",
     )
@@ -384,73 +440,168 @@ def chat(
     payload: ChatRequest, freya_session: str | None = Cookie(default=None)
 ) -> dict[str, Any]:
     vault = _require_vault(freya_session)
-    profile = vault.state["profile"]
-    mode = payload.mode
+    try:
+        return process_chat(vault, payload.message, payload.mode)
+    except AdultModeDisabled as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
 
-    if mode == "intimo" and not (
-        profile.get("adult_enabled") and profile.get("adult_confirmed_18")
-    ):
-        raise HTTPException(
-            status_code=403,
-            detail="Modo íntimo desativado. Ative nas configurações confirmando ser maior de 18 anos.",
-        )
 
-    safe_word = (profile.get("safe_word") or "").strip().lower()
-    if mode == "intimo" and safe_word and payload.message.strip().lower() == safe_word:
-        reply = "Parei, amor. Sem insistir. Quer conversar de outra coisa ou só ficar aqui comigo um pouco?"
-        return {"reply": reply, "mode": "companhia", "source": "seguranca", "learned": []}
+@app.post("/api/telegram/pairing-code")
+def telegram_pairing_code(
+    freya_session: str | None = Cookie(default=None),
+) -> dict[str, Any]:
+    vault = _require_vault(freya_session)
+    return {"code": new_pairing_code(vault)}
 
-    safety = check_message(payload.message)
-    if safety.blocked:
-        return {
-            "reply": safety.response,
-            "mode": mode,
-            "source": "seguranca",
-            "category": safety.category,
-            "learned": [],
-        }
 
-    scope = "intimo" if mode == "intimo" else "pessoal"
-    learned: list[dict[str, Any]] = []
-    corrections: list[str] = []
-    if profile.get("learning_enabled", True):
-        corrections = process_corrections(vault.state, payload.message, scope)
-        learned = add_memories(
-            vault.state,
-            extract_memories(
-                payload.message,
-                scope,
-                review_important=profile.get("memory_review_enabled", True),
-            ),
-        )
-
-    memories = relevant_memories(vault.state, scope, payload.message)
-    history_messages = vault.state["conversations"].setdefault(mode, [])
-    reply, source = generate_reply(profile, memories, history_messages, mode, payload.message, vault.state.get("relationship_state"))
-
-    now = datetime.now(timezone.utc).isoformat()
-    history_messages.append({"role": "user", "content": payload.message, "at": now})
-    history_messages.append({"role": "assistant", "content": reply, "at": now})
-    if len(history_messages) > 60:
-        summary_text = summarize_conversation(history_messages[:-20])
-        if summary_text:
-            vault.state.setdefault("summaries", {}).setdefault(mode, []).append(
-                {
-                    "id": secrets.token_hex(16),
-                    "mode": mode,
-                    "text": summary_text,
-                    "created_at": now,
-                }
-            )
-        history_messages = history_messages[-40:]
-    vault.state["conversations"][mode] = history_messages
-    relationship_state = update_relationship(vault.state, mode, payload.message)
-    vault.save()
+@app.get("/api/telegram/status")
+def telegram_status(
+    freya_session: str | None = Cookie(default=None),
+) -> dict[str, Any]:
+    vault = _require_vault(freya_session)
+    state = telegram_state(vault)
     return {
-        "reply": reply,
-        "mode": mode,
-        "source": source,
-        "learned": learned,
-        "corrections": corrections,
-        "relationship": relationship_state,
+        "linked_chats": len(state.get("linked_chats", {})),
+        "token_configured": bool(os.environ.get("FREYA_TELEGRAM_TOKEN")),
     }
+
+
+@app.post("/api/proactive/run")
+def proactive_run(
+    freya_session: str | None = Cookie(default=None),
+) -> dict[str, Any]:
+    vault = _require_vault(freya_session)
+    profile = vault.state["profile"]
+    sent = []
+    reminders = due_reminders(vault)
+    messages = [f"Lembrete: {item['text']}" for item in reminders]
+    hour = datetime.now().hour
+    if (
+        profile.get("proactive_enabled")
+        and profile.get("proactive_start_hour", 8) <= hour <= profile.get("proactive_end_hour", 22)
+        and not messages
+    ):
+        name = profile.get("companion_name") or "Freya"
+        messages.append(f"Oi, sou a {name}. Passei só pra saber como você tá 💛")
+    state = telegram_state(vault)
+    if messages and state.get("linked_chats"):
+        bot = TelegramBot(vault)
+        for chat_id in state["linked_chats"]:
+            for text in messages:
+                bot.send(int(chat_id), text)
+                sent.append(text)
+    for item in reminders:
+        item["done"] = True
+    vault.save()
+    return {"ok": True, "messages": messages, "sent": sent}
+
+
+@app.get("/api/library")
+def library(q: str = "", freya_session: str | None = Cookie(default=None)) -> dict[str, Any]:
+    _require_vault(freya_session)
+    return {"items": search_library(q)}
+
+
+@app.delete("/api/library/{item_id}")
+def delete_library(
+    item_id: str, freya_session: str | None = Cookie(default=None)
+) -> dict[str, Any]:
+    _require_vault(freya_session)
+    if not delete_library_item(item_id):
+        raise HTTPException(status_code=404, detail="Item não encontrado.")
+    return {"ok": True}
+
+
+@app.post("/api/voice/transcribe")
+async def voice_transcribe(
+    file: UploadFile = File(...),
+    freya_session: str | None = Cookie(default=None),
+) -> dict[str, Any]:
+    vault = _require_vault(freya_session)
+    audio = await file.read()
+    text = transcribe_audio(audio, vault.state["profile"])
+    if not text:
+        raise HTTPException(
+            status_code=400,
+            detail="Reconhecimento de voz não configurado ou áudio não entendido.",
+        )
+    return {"text": text}
+
+
+@app.post("/api/voice/speak")
+def voice_speak(
+    payload: SpeakRequest, freya_session: str | None = Cookie(default=None)
+) -> RawResponse:
+    vault = _require_vault(freya_session)
+    audio = synthesize_speech(payload.text, vault.state["profile"])
+    if not audio:
+        raise HTTPException(status_code=400, detail="Síntese de voz não configurada.")
+    return RawResponse(content=audio, media_type="audio/mpeg")
+
+
+@app.get("/api/assistant")
+def assistant(freya_session: str | None = Cookie(default=None)) -> dict[str, Any]:
+    vault = _require_vault(freya_session)
+    return assistant_state(vault)
+
+
+@app.post("/api/assistant/reminders")
+def create_reminder(
+    payload: ReminderRequest, freya_session: str | None = Cookie(default=None)
+) -> dict[str, Any]:
+    vault = _require_vault(freya_session)
+    return {"ok": True, "reminder": add_reminder(vault, payload.text, payload.due_at)}
+
+
+@app.post("/api/assistant/tasks")
+def create_task(
+    payload: TaskRequest, freya_session: str | None = Cookie(default=None)
+) -> dict[str, Any]:
+    vault = _require_vault(freya_session)
+    return {"ok": True, "task": add_task(vault, payload.text)}
+
+
+@app.post("/api/assistant/approvals")
+def create_approval(
+    payload: ApprovalRequest, freya_session: str | None = Cookie(default=None)
+) -> dict[str, Any]:
+    vault = _require_vault(freya_session)
+    return {
+        "ok": True,
+        "approval": request_approval(
+            vault, payload.action, payload.description, payload.payload
+        ),
+    }
+
+
+@app.post("/api/assistant/approvals/{approval_id}/approve")
+def approve_action(
+    approval_id: str, freya_session: str | None = Cookie(default=None)
+) -> dict[str, Any]:
+    vault = _require_vault(freya_session)
+    try:
+        return {"ok": True, "approval": execute_approved(vault, approval_id)}
+    except RuntimeError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/assistant/approvals/{approval_id}/reject")
+def reject_action(
+    approval_id: str, freya_session: str | None = Cookie(default=None)
+) -> dict[str, Any]:
+    vault = _require_vault(freya_session)
+    try:
+        return {"ok": True, "approval": reject_approval(vault, approval_id)}
+    except RuntimeError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/assistant/github")
+def assistant_github(
+    freya_session: str | None = Cookie(default=None),
+) -> dict[str, Any]:
+    _require_vault(freya_session)
+    try:
+        return github_summary()
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc

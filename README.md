@@ -60,7 +60,7 @@ O usuário escolhe na configuração:
 
 ## Status
 
-🚧 **Fases 1 e 2 construídas:** Freya Core com cofre pessoal criptografado, configuração guiada, conversa no navegador, memória viva com revisão/correção/busca, estado da relação, resumos locais, importar/exportar cofre, modo íntimo adulto opcional (18+) e travas de segurança. Telegram, aplicativo Windows e pesquisa na internet entram nas próximas fases.
+✅ **Versão 1.0 — todas as fases construídas:** Freya Core com cofre pessoal criptografado, configuração guiada, conversa no navegador e no Telegram, aplicativo Windows (Tauri), memória viva com revisão/correção/busca, estado da relação, resumos locais, importar/exportar cofre, pesquisa na internet com fontes, biblioteca compartilhada de conhecimento geral, multiusuário isolado, voz e avatar, assistente com lembretes/tarefas/aprovações, modo íntimo adulto opcional (18+) e travas de segurança.
 
 ## Como rodar
 
@@ -85,3 +85,6 @@ Sem modelo configurado, ela responde em modo demonstração. Para conversas comp
 - [Privacidade e memória](docs/PRIVACIDADE_E_MEMORIA.md)
 - [Roteiro de construção](docs/ROADMAP.md)
 - [Segurança e modo adulto](docs/SEGURANCA_E_MODO_ADULTO.md)
+- [Instalação](docs/INSTALACAO.md)
+- [Telegram](telegram/README.md)
+- [Windows](windows/README.md)

@@ -1,0 +1,5 @@
+# Troque pelo seu domínio para HTTPS automático.
+# Sem domínio, use apenas a porta local 8765 e não exponha na internet.
+freya.exemplo.com {
+    reverse_proxy freya:8765
+}

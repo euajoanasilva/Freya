@@ -38,7 +38,7 @@
 </head>
 <body>
 <header>
-  <div class="logo">✦</div>
+  <div class="logo" id="avatarLogo">✦</div>
   <div><h1>Freya</h1><div class="sub">companhia pessoal, privada e só sua</div></div>
   <div style="flex:1"></div>
   <button id="logout" class="secondary small hidden">Bloquear cofre</button>
@@ -108,6 +108,9 @@
       <button data-mode="assistente">Assistente</button>
       <button data-mode="intimo" id="adultTab">Íntimo 18+</button>
       <button id="showMemories" class="secondary">Memórias</button>
+      <button id="showTelegram" class="secondary">Telegram</button>
+      <button id="showAssistant" class="secondary">Assistente</button>
+      <button id="showLibrary" class="secondary">Biblioteca</button>
       <a href="/api/vault/export"><button type="button" class="secondary">Exportar cofre</button></a>
     </div>
     <div class="card">
@@ -117,6 +120,32 @@
         <button type="submit">Enviar</button>
       </form>
       <p class="muted" id="chatNote"></p>
+    </div>
+    <div class="card hidden" id="telegramCard">
+      <h2>Telegram</h2>
+      <p class="muted">Mesma companhia e mesma memória do PC. Gere o código, rode o bot e envie <strong>/vincular CODIGO</strong> no Telegram. Mensagens do Telegram passam pelo Telegram.</p>
+      <div class="row"><button id="pairingBtn">Gerar código de pareamento</button><strong id="pairingCode"></strong></div>
+      <p class="muted" id="telegramStatus"></p>
+      <button id="proactiveBtn" class="secondary">Enviar lembretes/mensagem espontânea agora</button>
+    </div>
+    <div class="card hidden" id="assistantCard">
+      <h2>Assistente</h2>
+      <form id="reminderForm" class="row">
+        <input id="reminderText" placeholder="Lembrete" required style="flex:2">
+        <input id="reminderDue" type="datetime-local" required style="flex:1">
+        <button type="submit">Agendar</button>
+      </form>
+      <form id="taskForm" class="row" style="margin-top:10px">
+        <input id="taskText" placeholder="Nova tarefa" required style="flex:1">
+        <button type="submit" class="secondary">Adicionar tarefa</button>
+      </form>
+      <div id="assistantLists" style="margin-top:14px"></div>
+    </div>
+    <div class="card hidden" id="libraryCard">
+      <h2>Biblioteca compartilhada</h2>
+      <p class="muted">Só conhecimento geral com fonte. Nada pessoal entra aqui.</p>
+      <div class="row"><input id="librarySearch" placeholder="Buscar conhecimento..." style="flex:1"><button id="libraryBtn" class="secondary">Buscar</button></div>
+      <div id="libraryItems" style="margin-top:14px"></div>
     </div>
     <div class="card hidden" id="memoriesCard">
       <h2>Memórias pessoais</h2>
@@ -169,7 +198,7 @@ async function loadHistory(){
   data.messages.forEach(m=>addMsg(m.role,m.content));
   if(!data.messages.length) addMsg('assistant','Oi! Eu sou '+(profile?.companion_name||'sua companhia')+'. Que bom te ver por aqui. Como você tá hoje?');
 }
-async function enterApp(p){profile=p;show('app');$('adultTab').style.display=(p.adult_enabled&&p.adult_confirmed_18)?'':'none';await loadHistory()}
+async function enterApp(p){profile=p;show('app');$('avatarLogo').textContent=p.avatar_emoji||'✦';$('adultTab').style.display=(p.adult_enabled&&p.adult_confirmed_18)?'':'none';await loadHistory()}
 async function boot(){
   const s=await api('/api/status');
   if(!s.configured) return show('setup');
@@ -181,7 +210,7 @@ function formProfile(form){
   return {user_name:f.get('user_name')||'',companion_name:f.get('companion_name'),gender:f.get('gender'),pronouns:f.get('pronouns'),
   relationship:f.get('relationship'),personality:f.get('personality'),boundaries:f.get('boundaries')||'',forbidden_topics:'',
   adult_enabled:!!f.get('adult_enabled'),adult_confirmed_18:!!f.get('adult_confirmed_18'),adult_intensity:Number(f.get('adult_intensity')||5),
-  safe_word:f.get('safe_word')||'pausa',internet_mode:f.get('internet_mode'),proactive_enabled:false,learning_enabled:true,memory_review_enabled:true,
+  safe_word:f.get('safe_word')||'pausa',internet_mode:f.get('internet_mode'),proactive_enabled:false,learning_enabled:true,memory_review_enabled:true,share_general_learning:true,telegram_enabled:false,proactive_start_hour:8,proactive_end_hour:22,voice_base_url:'',stt_model:'whisper-1',tts_model:'tts-1',voice_name:'alloy',avatar_emoji:'✦',avatar_image:'',theme:'roxo',
   affection_intensity:6,model_provider:f.get('model_provider'),model_base_url:f.get('model_base_url'),model_name:f.get('model_name')||''};
 }
 $('setupForm').addEventListener('submit',async e=>{
@@ -290,6 +319,53 @@ $('loginImportForm').addEventListener('submit',async e=>{
   try{await importVault($('loginImportFile'),$('loginImportPassword'))}
   catch(err){$('loginError').textContent=err.message}
 });
+function toggleCard(id){['telegramCard','assistantCard','libraryCard','memoriesCard'].forEach(x=>$(x).classList.toggle('hidden',x!==id||!$(x).classList.contains('hidden')))}
+$('showTelegram').addEventListener('click',async()=>{
+  toggleCard('telegramCard');
+  const s=await api('/api/telegram/status');
+  $('telegramStatus').textContent=`Chats vinculados: ${s.linked_chats} · Token configurado no servidor: ${s.token_configured?'sim':'não'}`;
+});
+$('pairingBtn').addEventListener('click',async()=>{
+  const data=await api('/api/telegram/pairing-code',{method:'POST'});
+  $('pairingCode').textContent='/vincular '+data.code;
+});
+$('proactiveBtn').addEventListener('click',async()=>{
+  const data=await api('/api/proactive/run',{method:'POST'});
+  $('telegramStatus').textContent=data.messages.length?('Enviado: '+data.messages.join(' | ')):'Nada para enviar agora.';
+});
+async function renderAssistant(){
+  const data=await api('/api/assistant');
+  const section=(title,items,fmt)=>'<h3>'+title+'</h3>'+(items.length?items.map(fmt).join(''):'<p class="muted">Nada aqui.</p>');
+  $('assistantLists').innerHTML=
+    section('Lembretes',data.reminders,i=>`<div class="memory"><span>${i.done?'✓':'⏰'} ${i.text}</span><span class="muted">${i.due_at}</span></div>`)+
+    section('Tarefas',data.tasks,i=>`<div class="memory"><span>${i.done?'✓':'○'} ${i.text}</span></div>`)+
+    section('Aprovações pendentes',data.approvals.filter(a=>a.status==='pendente'),i=>`<div class="memory"><span>${i.description}</span></div>`);
+}
+$('showAssistant').addEventListener('click',async()=>{toggleCard('assistantCard');await renderAssistant()});
+$('reminderForm').addEventListener('submit',async e=>{
+  e.preventDefault();
+  await api('/api/assistant/reminders',{method:'POST',body:JSON.stringify({text:$('reminderText').value,due_at:new Date($('reminderDue').value).toISOString()})});
+  $('reminderText').value='';renderAssistant();
+});
+$('taskForm').addEventListener('submit',async e=>{
+  e.preventDefault();
+  await api('/api/assistant/tasks',{method:'POST',body:JSON.stringify({text:$('taskText').value})});
+  $('taskText').value='';renderAssistant();
+});
+async function renderLibrary(){
+  const data=await api('/api/library?q='+encodeURIComponent($('librarySearch').value||''));
+  $('libraryItems').innerHTML=data.items.length?'':'<p class="muted">Nenhum conhecimento compartilhado ainda. Pesquisas gerais entram aqui automaticamente.</p>';
+  data.items.forEach(item=>{
+    const div=document.createElement('div');div.className='memory';
+    div.innerHTML='<div><strong></strong><div class="muted"></div><a target="_blank" rel="noopener">Fonte</a></div>';
+    div.querySelector('strong').textContent=item.title;
+    div.querySelector('.muted').textContent=item.snippet;
+    div.querySelector('a').href=item.url;
+    $('libraryItems').appendChild(div);
+  });
+}
+$('showLibrary').addEventListener('click',async()=>{toggleCard('libraryCard');await renderLibrary()});
+$('libraryBtn').addEventListener('click',renderLibrary);
 boot().catch(err=>{document.body.insertAdjacentHTML('beforeend','<p class="error" style="padding:20px">'+err.message+'</p>')});
 </script>
 </body>

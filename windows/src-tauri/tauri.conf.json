@@ -1,0 +1,1 @@
+{"$schema":"https://schema.tauri.app/config/2","app":{"windows":[{"height":800,"resizable":true,"title":"Freya","width":1100}]},"build":{"frontendDist":"../src"},"bundle":{"active":true,"externalBin":["binaries/freya-core"],"targets":["nsis"],"windows":{"nsis":{"installMode":"currentUser"}}},"identifier":"br.freya.app","productName":"Freya","version":"1.0.0"}

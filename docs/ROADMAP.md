@@ -22,7 +22,7 @@ Construção em fases, já pensando na plataforma inteira para não virar remend
 
 **Pronto quando:** a companhia lembra de momentos e preferências entre sessões, aceita correção e o cofre muda de máquina sem perder identidade.
 
-## Fase 3 — Telegram
+## Fase 3 — Telegram ✅
 
 - Bot com pareamento por código e usuários permitidos
 - Conversa contínua com a mesma memória do navegador
@@ -32,7 +32,7 @@ Construção em fases, já pensando na plataforma inteira para não virar remend
 
 **Pronto quando:** a conversa começa no PC, continua no celular e volta ao PC sem perder contexto.
 
-## Fase 4 — Aplicativo Windows
+## Fase 4 — Aplicativo Windows ✅
 
 - Instalador simples, sem exigir conhecimento técnico
 - Bandeja do sistema, iniciar com o Windows e diagnóstico
@@ -41,7 +41,7 @@ Construção em fases, já pensando na plataforma inteira para não virar remend
 
 **Pronto quando:** uma pessoa comum instala no Windows e usa sem abrir terminal.
 
-## Fase 5 — Internet e biblioteca compartilhada
+## Fase 5 — Internet e biblioteca compartilhada ✅
 
 - Pesquisa com fontes e datas, nos três níveis de permissão
 - Defesa contra instrução escondida em páginas
@@ -51,7 +51,7 @@ Construção em fases, já pensando na plataforma inteira para não virar remend
 
 **Pronto quando:** usuários do mesmo servidor aprendem conhecimento geral juntos sem nenhum dado pessoal vazar entre perfis, provado por testes de isolamento.
 
-## Fase 6 — Voz e avatar
+## Fase 6 — Voz e avatar ✅
 
 - Falar com a companhia e ouvir a resposta em todas as interfaces
 - Voz personalizável, local ou nuvem
@@ -59,7 +59,7 @@ Construção em fases, já pensando na plataforma inteira para não virar remend
 
 **Pronto quando:** a conversa por voz funciona no PC e no Telegram com a mesma personalidade.
 
-## Fase 7 — Assistente
+## Fase 7 — Assistente ✅
 
 - Lembretes e proatividade útil
 - Agenda, e-mail, arquivos e GitHub com permissão por ferramenta
@@ -67,7 +67,7 @@ Construção em fases, já pensando na plataforma inteira para não virar remend
 
 **Pronto quando:** a companhia ajuda em tarefas reais sem agir sozinha fora da conversa.
 
-## Fase 8 — Polimento e primeira versão pública
+## Fase 8 — Polimento e primeira versão pública ✅
 
 - Temas, acessibilidade e responsivo conferido em telas reais
 - Documentação de instalação para casa e servidor
