@@ -1,0 +1,43 @@
+# Dados pessoais — nunca vão para o Git
+*.freya
+*.db
+*.sqlite
+*.sqlite3
+data/
+backups/
+vault/
+
+# Segredos e configuração local
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+secrets/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Node / web
+node_modules/
+dist/
+build/
+.next/
+coverage/
+
+# Tauri / Rust
+target/
+src-tauri/target/
+
+# Sistema e editores
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.log
