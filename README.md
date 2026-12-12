@@ -60,9 +60,9 @@ O usuário escolhe na configuração:
 
 ## Status
 
-🚧 **Fase 1 construída:** Freya Core com cofre pessoal criptografado, configuração guiada, conversa no navegador, memória pessoal, modo íntimo adulto opcional (18+) e travas de segurança. Telegram, aplicativo Windows e pesquisa na internet entram nas próximas fases.
+🚧 **Fases 1 e 2 construídas:** Freya Core com cofre pessoal criptografado, configuração guiada, conversa no navegador, memória viva com revisão/correção/busca, estado da relação, resumos locais, importar/exportar cofre, modo íntimo adulto opcional (18+) e travas de segurança. Telegram, aplicativo Windows e pesquisa na internet entram nas próximas fases.
 
-## Como rodar a Fase 1
+## Como rodar
 
 Requer Python 3.11 ou mais novo.
 

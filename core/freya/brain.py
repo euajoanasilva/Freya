@@ -18,7 +18,7 @@ from .safety import SAFETY_INSTRUCTIONS
 MODES = ("companhia", "assistente", "intimo")
 
 
-def build_system_prompt(profile: dict[str, Any], memories: list[dict[str, Any]], mode: str) -> str:
+def build_system_prompt(profile: dict[str, Any], memories: list[dict[str, Any]], mode: str, relationship_state: dict[str, Any] | None = None) -> str:
     name = profile.get("companion_name") or "Freya"
     gender = profile.get("gender") or "não definido"
     pronouns = profile.get("pronouns") or ""
@@ -41,6 +41,13 @@ def build_system_prompt(profile: dict[str, Any], memories: list[dict[str, Any]],
         lines.append(f"Limites definidos pelo usuário: {boundaries}")
     if forbidden:
         lines.append(f"Assuntos proibidos pelo usuário: {forbidden}")
+    if relationship_state:
+        lines.append(
+            "Estado atual da relação: "
+            f"carinho {relationship_state.get('affection', 0)}/100, "
+            f"confiança {relationship_state.get('trust', 0)}/100, "
+            f"humor simulado {relationship_state.get('mood', 'presente')}."
+        )
     if memories:
         lines.append("Memórias pessoais relevantes:")
         for memory in memories[-30:]:
@@ -122,6 +129,7 @@ def generate_reply(
     history: list[dict[str, str]],
     mode: str,
     message: str,
+    relationship_state: dict[str, Any] | None = None,
 ) -> tuple[str, str]:
     """Retorna (resposta, origem). Origem: 'modelo' ou 'demonstracao'."""
     provider = profile.get("model_provider") or "demonstracao"
@@ -131,7 +139,7 @@ def generate_reply(
     if provider != "openai_compativel" or not base_url or not model:
         return _demo_reply(profile, memories, mode, message), "demonstracao"
 
-    messages = [{"role": "system", "content": build_system_prompt(profile, memories, mode)}]
+    messages = [{"role": "system", "content": build_system_prompt(profile, memories, mode, relationship_state)}]
     messages.extend(history[-20:])
     messages.append({"role": "user", "content": message})
     payload = json.dumps(

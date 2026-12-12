@@ -94,6 +94,12 @@
       <p class="error" id="loginError"></p>
       <button type="submit">Entrar</button>
     </form>
+    <h3>Veio de outro computador?</h3>
+    <form id="loginImportForm" class="row">
+      <input type="file" id="loginImportFile" accept=".freya" required style="flex:1">
+      <input type="password" id="loginImportPassword" placeholder="Senha do cofre" required style="flex:1">
+      <button type="submit" class="secondary">Importar cofre</button>
+    </form>
   </section>
 
   <section id="app" class="hidden">
@@ -114,8 +120,32 @@
     </div>
     <div class="card hidden" id="memoriesCard">
       <h2>Memórias pessoais</h2>
-      <p class="muted">Só você vê isto. Apagar aqui apaga de verdade do cofre.</p>
+      <p class="muted">Só você vê isto. Memórias importantes ficam pendentes até você aprovar. Apagar aqui apaga de verdade do cofre.</p>
+      <div id="relationship" class="muted"></div>
+      <label class="check"><input type="checkbox" id="learningToggle"> Ela pode aprender com nossas conversas</label>
+      <div class="row" style="margin:14px 0">
+        <input id="memorySearch" placeholder="Buscar memória..." style="flex:1">
+        <button id="searchMemories" class="secondary">Buscar</button>
+        <button id="generateSummary" class="secondary">Resumir conversa</button>
+      </div>
+      <form id="addMemoryForm" class="row">
+        <input id="newMemory" placeholder="Adicionar uma memória manualmente" style="flex:1" required>
+        <button type="submit">Guardar</button>
+      </form>
+      <h3>Pendentes de revisão</h3>
+      <div id="pendingMemories"></div>
+      <h3>Memórias ativas</h3>
       <div id="memories"></div>
+      <h3>Resumos</h3>
+      <div id="summaries"></div>
+      <h3>Trocar de computador</h3>
+      <p class="muted">Exporte o cofre no botão acima e importe o arquivo aqui ou na tela inicial do outro computador.</p>
+      <form id="importForm" class="row">
+        <input type="file" id="importFile" accept=".freya" required style="flex:1">
+        <input type="password" id="importPassword" placeholder="Senha do cofre" required style="flex:1">
+        <button type="submit" class="secondary">Importar cofre</button>
+      </form>
+      <p class="muted" id="memoryNote"></p>
     </div>
   </section>
 </main>
@@ -151,7 +181,7 @@ function formProfile(form){
   return {user_name:f.get('user_name')||'',companion_name:f.get('companion_name'),gender:f.get('gender'),pronouns:f.get('pronouns'),
   relationship:f.get('relationship'),personality:f.get('personality'),boundaries:f.get('boundaries')||'',forbidden_topics:'',
   adult_enabled:!!f.get('adult_enabled'),adult_confirmed_18:!!f.get('adult_confirmed_18'),adult_intensity:Number(f.get('adult_intensity')||5),
-  safe_word:f.get('safe_word')||'pausa',internet_mode:f.get('internet_mode'),proactive_enabled:false,learning_enabled:true,
+  safe_word:f.get('safe_word')||'pausa',internet_mode:f.get('internet_mode'),proactive_enabled:false,learning_enabled:true,memory_review_enabled:true,
   affection_intensity:6,model_provider:f.get('model_provider'),model_base_url:f.get('model_base_url'),model_name:f.get('model_name')||''};
 }
 $('setupForm').addEventListener('submit',async e=>{
@@ -180,18 +210,85 @@ $('chatForm').addEventListener('submit',async e=>{
     if(data.mode&&data.mode!==mode){mode=data.mode;document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('active',b.dataset.mode===mode))}
   }catch(err){$('chatNote').textContent=err.message}
 });
-$('showMemories').addEventListener('click',async()=>{
-  const card=$('memoriesCard');card.classList.toggle('hidden');if(card.classList.contains('hidden'))return;
-  const data=await api('/api/memories?scope=pessoal');
-  $('memories').innerHTML=data.memories.length?'':'<p class="muted">Nenhuma memória ainda.</p>';
-  data.memories.forEach(m=>{
-    const div=document.createElement('div');div.className='memory';
-    div.innerHTML='<div><strong></strong><div class="muted"></div></div>';
-    div.querySelector('strong').textContent=m.text;div.querySelector('.muted').textContent=m.kind;
-    const btn=document.createElement('button');btn.className='secondary small';btn.textContent='Apagar';
-    btn.onclick=async()=>{await api('/api/memories/'+m.id,{method:'DELETE'});div.remove()};
-    div.appendChild(btn);$('memories').appendChild(div);
+async function renderMemories(){
+  const q=encodeURIComponent($('memorySearch').value||'');
+  const [all,rel,sums]=await Promise.all([
+    api('/api/memories?scope=pessoal&q='+q),
+    api('/api/relationship'),
+    api('/api/summaries?mode='+mode)
+  ]);
+  const r=rel.relationship||{};
+  $('relationship').textContent=`Relação: carinho ${r.affection||0}/100 · confiança ${r.trust||0}/100 · humor ${r.mood||'presente'} · ${r.interactions||0} conversas`;
+  $('learningToggle').checked=!!profile?.learning_enabled;
+  const pending=all.memories.filter(m=>m.status==='pendente');
+  const active=all.memories.filter(m=>m.status!=='pendente');
+  const render=(el,list,empty)=>{
+    el.innerHTML=list.length?'':'<p class="muted">'+empty+'</p>';
+    list.forEach(m=>{
+      const div=document.createElement('div');div.className='memory';
+      div.innerHTML='<div><strong></strong><div class="muted"></div></div>';
+      div.querySelector('strong').textContent=m.text;
+      div.querySelector('.muted').textContent=`${m.category||'fato'} · ${m.kind} · importância ${m.importance||5}`;
+      const actions=document.createElement('div');actions.className='row';
+      if(m.status==='pendente'){
+        const ok=document.createElement('button');ok.className='small';ok.textContent='Aprovar';
+        ok.onclick=async()=>{await api('/api/memories/'+m.id+'/approve',{method:'POST'});renderMemories()};
+        actions.appendChild(ok);
+      }
+      const edit=document.createElement('button');edit.className='secondary small';edit.textContent='Corrigir';
+      edit.onclick=async()=>{
+        const text=prompt('Corrigir memória:',m.text);if(!text)return;
+        await api('/api/memories/'+m.id,{method:'PUT',body:JSON.stringify({text,kind:m.kind,category:m.category||'fato',scope:m.scope,importance:m.importance||7})});
+        renderMemories();
+      };
+      const del=document.createElement('button');del.className='secondary small';del.textContent=m.status==='pendente'?'Recusar':'Apagar';
+      del.onclick=async()=>{await api('/api/memories/'+m.id,{method:'DELETE'});renderMemories()};
+      actions.append(edit,del);div.appendChild(actions);el.appendChild(div);
+    });
+  };
+  render($('pendingMemories'),pending,'Nenhuma memória esperando revisão.');
+  render($('memories'),active,'Nenhuma memória ativa ainda.');
+  $('summaries').innerHTML=sums.summaries.length?'':'<p class="muted">Nenhum resumo ainda.</p>';
+  sums.summaries.slice().reverse().forEach(item=>{
+    const div=document.createElement('div');div.className='memory';div.textContent=item.text;$('summaries').appendChild(div);
   });
+}
+$('showMemories').addEventListener('click',async()=>{
+  const card=$('memoriesCard');card.classList.toggle('hidden');
+  if(!card.classList.contains('hidden')) await renderMemories();
+});
+$('searchMemories').addEventListener('click',renderMemories);
+$('addMemoryForm').addEventListener('submit',async e=>{
+  e.preventDefault();
+  await api('/api/memories',{method:'POST',body:JSON.stringify({text:$('newMemory').value,kind:'manual',category:'fato',scope:'pessoal',importance:8})});
+  $('newMemory').value='';renderMemories();
+});
+$('learningToggle').addEventListener('change',async e=>{
+  profile={...profile,learning_enabled:e.target.checked};
+  const data=await api('/api/profile',{method:'PUT',body:JSON.stringify(profile)});
+  profile=data.profile;$('memoryNote').textContent=e.target.checked?'Aprendizado ligado.':'Aprendizado pausado. Ela não vai guardar memórias novas.';
+});
+$('generateSummary').addEventListener('click',async()=>{
+  try{await api('/api/summaries/generate?mode='+mode,{method:'POST'});renderMemories()}
+  catch(err){$('memoryNote').textContent=err.message}
+});
+async function importVault(fileInput,passwordInput){
+  const form=new FormData();
+  form.append('file',fileInput.files[0]);form.append('password',passwordInput.value);
+  const r=await fetch('/api/vault/import',{method:'POST',body:form});
+  const data=await r.json().catch(()=>({}));
+  if(!r.ok) throw new Error(data.detail||'Não consegui importar o cofre.');
+  await enterApp(data.profile);
+}
+$('importForm').addEventListener('submit',async e=>{
+  e.preventDefault();
+  try{await importVault($('importFile'),$('importPassword'));$('memoryNote').textContent='Cofre importado. Sua companhia continua a mesma.'}
+  catch(err){$('memoryNote').textContent=err.message}
+});
+$('loginImportForm').addEventListener('submit',async e=>{
+  e.preventDefault();
+  try{await importVault($('loginImportFile'),$('loginImportPassword'))}
+  catch(err){$('loginError').textContent=err.message}
 });
 boot().catch(err=>{document.body.insertAdjacentHTML('beforeend','<p class="error" style="padding:20px">'+err.message+'</p>')});
 </script>

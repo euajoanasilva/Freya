@@ -2,7 +2,7 @@
 
 Construção em fases, já pensando na plataforma inteira para não virar remendo. Cada fase só é considerada pronta quando funciona no computador de verdade, com configuração existente, e não apenas em teste isolado.
 
-## Fase 1 — Fundação
+## Fase 1 — Fundação ✅
 
 - Freya Core em Python/FastAPI com estrutura de módulos definida
 - Cofre pessoal criptografado e login
@@ -12,7 +12,7 @@ Construção em fases, já pensando na plataforma inteira para não virar remend
 
 **Pronto quando:** uma pessoa instala, configura a companhia do zero e conversa no navegador, com dados só na máquina dela.
 
-## Fase 2 — Memória viva
+## Fase 2 — Memória viva ✅
 
 - Memória episódica, pessoal, preferências, regras e estado da relação
 - Tela de memórias: ver, buscar, corrigir, apagar e pausar aprendizado
